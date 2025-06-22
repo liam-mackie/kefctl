@@ -1,13 +1,13 @@
 use clap::{Parser, Subcommand};
 use kefctl::kef_control::{KefClient, SourceBytes};
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 #[derive(Parser, Debug)]
 #[command(author, version, about = "A minimal KEF speaker controller in Rust.")]
 struct Cli {
     /// IP or hostname of the KEF speaker
-    #[arg(long)]
-    host: String,
+    #[arg(long, env = "KEF_HOST")]
+    host: Option<String>,
 
     /// Port of the KEF speaker (defaults to 50001)
     #[arg(short, long, default_value_t = 50001)]
@@ -59,12 +59,26 @@ enum Command {
 
     // Decrement volume by 5%
     DecrementVolume,
+
+    // Generate shell completions
+    GenerateCompletion {
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    let client = KefClient::new(cli.host, cli.port);
+
+    if let Command::GenerateCompletion { shell } = cli.command {
+        let mut cmd = <Cli as clap::CommandFactory>::command();
+        let cmd_name = cmd.get_name().to_string();
+        clap_complete::generate(shell, &mut cmd, cmd_name, &mut std::io::stdout());
+        return Ok(());
+    }
+
+    let client = KefClient::new(cli.host.context("Host must be set")?, cli.port);
 
     match cli.command {
         Command::GetVolume => {
@@ -137,6 +151,9 @@ async fn main() -> Result<()> {
             } else {
                 println!("Speaker is muted or no valid response.");
             }
+        }
+        Command::GenerateCompletion { .. } => {
+            // This is handled above, but needs to be in the match statement
         }
     }
 

@@ -4,11 +4,12 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "env"] }
 tokio = { version = "1", features = ["full"] }
 tokio-retry = "0.3.0"
 anyhow = "1"
 num_enum = "0.7.3"
+clap_complete = "4.5.54"
 
 [dev-dependencies]
 futures-util = { version = "0.3.30", features = ["sink"] }
