@@ -3,6 +3,7 @@ use bytes::Bytes;
 use futures_util::{stream::StreamExt, SinkExt};
 use kefctl::kef_control::{KefClient, SourceBytes};
 use std::net::SocketAddr;
+use std::time::{Duration, Instant};
 use tokio::net::TcpListener;
 use tokio_util::codec::{BytesCodec, Framed};
 
@@ -47,6 +48,43 @@ async fn mock_kef_server_multi(
     });
 
     Ok(addr)
+}
+
+#[tokio::test]
+async fn test_connection_refused_gives_up() -> Result<()> {
+    // Bind then drop a listener so the port is known to be closed.
+    let port = {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        listener.local_addr()?.port()
+    };
+    let client = KefClient::new("127.0.0.1".to_string(), port);
+
+    let start = Instant::now();
+    let result = tokio::time::timeout(Duration::from_secs(10), client.get_volume())
+        .await
+        .expect("client kept retrying instead of giving up");
+    assert!(result.is_err());
+    assert!(start.elapsed() < Duration::from_secs(5));
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_silent_speaker_times_out() -> Result<()> {
+    // Accept the connection but never reply.
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    tokio::spawn(async move {
+        let _held = listener.accept().await;
+        std::future::pending::<()>().await;
+    });
+    let client = KefClient::new(addr.ip().to_string(), addr.port());
+
+    let result = tokio::time::timeout(Duration::from_secs(10), client.get_volume())
+        .await
+        .expect("client hung waiting for a reply");
+    let err = result.unwrap_err();
+    assert!(format!("{err:#}").contains("Timed out waiting for reply"));
+    Ok(())
 }
 
 #[tokio::test]
