@@ -20,47 +20,48 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Command {
-    // Get the current volume (0..1) [None if muted]
+    /// Get the current volume (0..1) [None if muted]
     GetVolume,
 
-    // Set the volume (0..1). Values outside [0..1] are clamped.
+    /// Set the volume (0..1). Values outside [0..1] are clamped.
     SetVolume {
-        // Desired volume in the range [0..1].
+        /// Desired volume in the range [0..1].
         volume: f32,
     },
 
-
+    /// Mute the speaker
     Mute,
 
+    /// Unmute the speaker
     Unmute,
 
-    // Get the current input source
+    /// Get the current input source
     GetSource,
 
-    // Set the input source
+    /// Set the input source
     SetSource {
         #[arg(value_enum)]
         source: SourceBytes,
     },
 
-    // Turn the speaker off
+    /// Turn the speaker off
     TurnOff,
 
-    // Turn the speaker on
+    /// Turn the speaker on
     TurnOn,
     
-    // Toggle mute state
+    /// Toggle mute state
     ToggleMute,
-    // Toggle power state
+    /// Toggle power state
     TogglePower,
 
-    // Increment volume by 5%
+    /// Increment volume by 5%
     IncrementVolume,
 
-    // Decrement volume by 5%
+    /// Decrement volume by 5%
     DecrementVolume,
 
-    // Generate shell completions
+    /// Generate shell completions
     GenerateCompletion {
         #[arg(value_enum)]
         shell: clap_complete::Shell,
