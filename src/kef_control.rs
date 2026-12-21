@@ -17,6 +17,13 @@ const VOL_BYTE: u8 = b'%' as u8;
 // "Source" command byte
 const SOURCE_BYTE: u8 = b'0' as u8;
 
+/// How long a single TCP connect attempt may take before it is abandoned.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(1);
+/// How many times a failed connect is retried (on top of the first attempt).
+const CONNECT_RETRIES: usize = 3;
+/// How long to wait for the speaker to answer a command.
+const READ_TIMEOUT: Duration = Duration::from_secs(2);
+
 #[derive(clap::ValueEnum, Clone, Debug, Copy, TryFromPrimitive, PartialEq)]
 #[repr(u8)]
 pub enum SourceBytes {
@@ -40,14 +47,27 @@ impl KefClient {
         let addr = format!("{}:{}", self.host, self.port);
         let retry_strategy = ExponentialBackoff::from_millis(100)
             .max_delay(Duration::from_secs(1))
-            .map(jitter);
+            .map(jitter)
+            .take(CONNECT_RETRIES);
 
         let stream = Retry::spawn(retry_strategy, || async {
-            TcpStream::connect(&addr)
-                .await
-                .with_context(|| format!("Failed to connect to KEF at {}", addr))
+            match timeout(CONNECT_TIMEOUT, TcpStream::connect(&addr)).await {
+                Ok(res) => res.with_context(|| format!("Failed to connect to KEF at {}", addr)),
+                Err(_) => Err(anyhow::anyhow!(
+                    "Timed out after {:?} connecting to KEF at {}",
+                    CONNECT_TIMEOUT,
+                    addr
+                )),
+            }
         })
-        .await?;
+        .await
+        .with_context(|| {
+            format!(
+                "Giving up on KEF at {} after {} attempts",
+                addr,
+                CONNECT_RETRIES + 1
+            )
+        })?;
 
         let (mut rx, mut tx) = stream.into_split();
 
@@ -58,9 +78,10 @@ impl KefClient {
 
         let mut buf = vec![0u8; 100];
         let read_fut = rx.read(&mut buf);
-        let n = timeout(Duration::from_secs(2), read_fut)
+        let n = timeout(READ_TIMEOUT, read_fut)
             .await
-            .context("Timed out waiting for reply")??;
+            .with_context(|| format!("Timed out waiting for reply from KEF at {}", addr))?
+            .context("Failed to read from speaker")?;
 
         Ok(buf[..n].to_vec())
     }
